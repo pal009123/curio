@@ -117,3 +117,11 @@ export const courseStatusSchema = z.object({
   courseId: z.string().uuid(),
   status: z.enum(['draft', 'pending', 'published', 'archived']),
 });
+
+export const webhookTestSchema = z.object({
+  url: z.string().trim().url('Enter a valid HTTPS webhook URL.').max(300),
+  secret: z
+    .string()
+    .min(32, 'Signing secret must be at least 32 characters.')
+    .max(256, 'Signing secret must be 256 characters or less.'),
+});

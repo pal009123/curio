@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { DeleteAccountForm } from '@/components/delete-account-form';
 import { ProfileForm } from '@/components/profile-form';
+import { WebhookForm } from '@/components/webhook-form';
 import { requireUser } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 
@@ -124,6 +125,10 @@ export default async function ProfilePage() {
             </Link>
           </div>
         </section>
+      </div>
+
+      <div className="workspace-block">
+        <WebhookForm />
       </div>
 
       <div className="workspace-block">

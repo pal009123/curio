@@ -4,9 +4,11 @@ import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
+import { courses } from '@/lib/courses';
 import { getSupabaseConfig } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
-import { deleteAccountSchema, profileSchema } from '@/lib/validation';
+import { deleteAccountSchema, profileSchema, webhookTestSchema } from '@/lib/validation';
+import { sendCatalogWebhook } from '@/lib/webhook';
 
 export type ProfileFormState = {
   error?: string;
@@ -111,4 +113,58 @@ export async function deleteAccountAction(
   await supabase.auth.signOut();
   revalidatePath('/', 'layout');
   redirect('/');
+}
+
+const webhookBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function isWebhookRateLimited(userId: string): boolean {
+  const now = Date.now();
+  if (webhookBuckets.size >= 500) {
+    for (const [k, v] of webhookBuckets) {
+      if (v.resetAt <= now) webhookBuckets.delete(k);
+    }
+  }
+  const entry = webhookBuckets.get(userId);
+  if (!entry || entry.resetAt <= now) {
+    webhookBuckets.set(userId, { count: 1, resetAt: now + 60_000 });
+    return false;
+  }
+  if (entry.count >= 5) return true;
+  entry.count += 1;
+  return false;
+}
+
+export async function sendTestWebhookAction(
+  _prev: ProfileFormState,
+  formData: FormData,
+): Promise<ProfileFormState> {
+  const session = await requireUser('/profile');
+  if (isWebhookRateLimited(session.user.id)) {
+    return { error: 'Too many webhook requests. Wait a minute before trying again.' };
+  }
+
+  const parsed = webhookTestSchema.safeParse({
+    url: formData.get('url'),
+    secret: formData.get('secret'),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'Invalid webhook details.' };
+  }
+
+  try {
+    const result = await sendCatalogWebhook({
+      url: parsed.data.url,
+      secret: parsed.data.secret,
+      courses,
+    });
+    return {
+      message: `Catalog webhook delivered (HTTP ${result.status}, event ${result.eventId.slice(0, 8)}…).`,
+    };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : '';
+    if (msg.startsWith('Webhook ')) {
+      return { error: msg };
+    }
+    return { error: 'Could not reach the webhook endpoint. Check the URL and try again.' };
+  }
 }
