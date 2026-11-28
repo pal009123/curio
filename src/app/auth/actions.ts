@@ -2,6 +2,7 @@
 
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { resolveConfiguredOrigin } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
 import {
   emailSchema,
@@ -17,28 +18,11 @@ export type AuthFormState = {
 };
 
 async function getOrigin(): Promise<string> {
-  const configured =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    (process.env.VERCEL_ENV === 'production'
-      ? process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
-      : process.env.VERCEL_URL?.trim());
-  if (configured) {
-    try {
-      const candidate = configured.includes('://') ? configured : `https://${configured}`;
-      const url = new URL(candidate);
-      if (url.protocol === 'https:' || url.protocol === 'http:') {
-        return url.origin;
-      }
-    } catch {
-      // Fall through to validated host header
-    }
-  }
-
   const hdrs = await headers();
   const rawHost = hdrs.get('host') ?? 'localhost:3000';
   const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost) ? rawHost : 'localhost:3000';
   const isLocal = safeHost.startsWith('localhost') || safeHost.startsWith('127.0.0.1');
-  return `${isLocal ? 'http' : 'https'}://${safeHost}`;
+  return resolveConfiguredOrigin(`${isLocal ? 'http' : 'https'}://${safeHost}`);
 }
 
 export async function loginAction(

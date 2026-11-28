@@ -22,6 +22,26 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
+export function resolveConfiguredOrigin(fallbackOrigin: string): string {
+  const configured =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    (process.env.VERCEL_ENV === 'production'
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+      : process.env.VERCEL_URL?.trim());
+  if (configured) {
+    try {
+      const candidate = configured.includes('://') ? configured : `https://${configured}`;
+      const url = new URL(candidate);
+      if (url.protocol === 'https:' || url.protocol === 'http:') {
+        return url.origin;
+      }
+    } catch {
+      // Fall through to fallback origin
+    }
+  }
+  return fallbackOrigin;
+}
+
 export function getServerCookieOptions() {
   return {
     httpOnly: true,

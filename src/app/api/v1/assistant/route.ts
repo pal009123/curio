@@ -131,7 +131,9 @@ export async function POST(request: Request) {
     );
   }
   const originHeader = request.headers.get('origin');
-  const hostHeader = request.headers.get('host');
+  const hostHeader =
+    request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
+    request.headers.get('host');
   if (originHeader && hostHeader) {
     try {
       if (new URL(originHeader).host !== hostHeader) {

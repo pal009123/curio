@@ -1,7 +1,10 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { loginAction } from '@/app/auth/actions';
 import { AuthForm } from '@/components/auth-form';
-import { getSafeRedirectPath } from '@/lib/validation';
+import { getSessionContext } from '@/lib/auth';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { getSafeRedirectPath, resolvePostLoginPath } from '@/lib/validation';
 
 const errorMessages: Record<string, string> = {
   suspended: 'Your account is suspended. Contact an administrator.',
@@ -20,6 +23,12 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const params = await searchParams;
+  if (!params.error && isSupabaseConfigured()) {
+    const session = await getSessionContext();
+    if (session.user && session.role) {
+      redirect(resolvePostLoginPath(params.next, session.role));
+    }
+  }
   const rawNext = params.next ?? '';
   const targetsAdmin =
     rawNext === '/admin' ||

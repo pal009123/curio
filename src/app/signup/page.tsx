@@ -1,8 +1,17 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { signupAction } from '@/app/auth/actions';
 import { AuthForm } from '@/components/auth-form';
+import { getSessionContext } from '@/lib/auth';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
 
-export default function SignupPage() {
+export default async function SignupPage() {
+  if (isSupabaseConfigured()) {
+    const session = await getSessionContext();
+    if (session.user && session.role) {
+      redirect('/classroom');
+    }
+  }
   return (
     <section className="section section-compact auth-shell">
       <div className="auth-card">

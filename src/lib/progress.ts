@@ -3,7 +3,12 @@ import { courses } from './courses.ts';
 export type Progress = Record<string, string[]>;
 
 export function parseProgress(serialized: string | null): Progress {
-  const raw: unknown = JSON.parse(serialized ?? '{}');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(serialized || '{}');
+  } catch {
+    return {};
+  }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const clean: Progress = {};
   for (const course of courses) {
