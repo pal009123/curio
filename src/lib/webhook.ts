@@ -15,24 +15,35 @@ export function verifyWebhook(secret: string, timestamp: string, id: string, bod
 
 export function webhookDestination(value: string) {
   const url = new URL(value);
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  // Operator-controlled destinations only. Reject IP literals altogether, including private IPv6.
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
-      isIP(host) || !host.includes('.') || host.endsWith('.localhost') ||
-      host.endsWith('.local') || host.endsWith('.internal')) {
-    throw new Error('Webhook destination must be a public HTTPS hostname without credentials or fragments.');
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+  // Public HTTPS destinations on standard port 443 only; reject IP literals and internal suffixes.
+  if (
+    url.protocol !== 'https:' ||
+    (url.port && url.port !== '443') ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    isIP(host) ||
+    !host.includes('.') ||
+    ['.localhost', '.local', '.internal', '.arpa', '.home', '.lan'].some(s => host.endsWith(s))
+  ) {
+    throw new Error('Webhook destination must be a public HTTPS hostname on port 443 without credentials or fragments.');
   }
   return url;
 }
 
 function isPrivateIp(rawIp: string): boolean {
   const ip = rawIp.toLowerCase().replace(/^::ffff:/, '');
-  if (ip === '::1' || ip === '::' || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80:')) {
+  if (
+    ip === '::1' ||
+    ip === '::' ||
+    /^(?:fc|fd|fe[89ab]|ff|64:ff9b:)/.test(ip)
+  ) {
     return true;
   }
   const parts = ip.split('.').map(Number);
   if (parts.length !== 4 || parts.some(Number.isNaN)) return false;
-  const [a, b] = parts;
+  const [a, b, c] = parts;
   return (
     a === 0 ||
     a === 10 ||
@@ -40,7 +51,12 @@ function isPrivateIp(rawIp: string): boolean {
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113) ||
+    a >= 224
   );
 }
 

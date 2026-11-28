@@ -123,6 +123,10 @@ function isWebhookRateLimited(userId: string): boolean {
     for (const [k, v] of webhookBuckets) {
       if (v.resetAt <= now) webhookBuckets.delete(k);
     }
+    if (webhookBuckets.size >= 500) {
+      const oldest = webhookBuckets.keys().next().value;
+      if (oldest) webhookBuckets.delete(oldest);
+    }
   }
   const entry = webhookBuckets.get(userId);
   if (!entry || entry.resetAt <= now) {
@@ -156,6 +160,7 @@ export async function sendTestWebhookAction(
       url: parsed.data.url,
       secret: parsed.data.secret,
       courses,
+      timeoutMs: 5_000,
     });
     return {
       message: `Catalog webhook delivered (HTTP ${result.status}, event ${result.eventId.slice(0, 8)}…).`,

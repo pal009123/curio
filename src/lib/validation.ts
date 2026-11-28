@@ -123,5 +123,6 @@ export const webhookTestSchema = z.object({
   secret: z
     .string()
     .min(32, 'Signing secret must be at least 32 characters.')
-    .max(256, 'Signing secret must be 256 characters or less.'),
+    .max(256, 'Signing secret must be 256 characters or less.')
+    .refine(val => new Set(val).size >= 8, 'Use a stronger signing secret with at least 8 distinct characters.'),
 });
