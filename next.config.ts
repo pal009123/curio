@@ -17,6 +17,12 @@ const cspDirectives = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  enablePrerenderSourceMaps: false,
+  experimental: {
+    turbopackSourceMaps: false,
+    turbopackInputSourceMaps: false,
+    serverSourceMaps: false,
+  },
   async headers() {
     const securityHeaders = [
       { key: "Content-Security-Policy", value: cspDirectives },
