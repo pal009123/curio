@@ -12,8 +12,19 @@ const RATE_LIMIT_MAX = 20;
 // Single-instance burst throttle; multi-instance production limits require a shared store (e.g. Redis).
 const requestBuckets = new Map<string, { count: number; resetAt: number }>();
 
+const MAX_RATE_BUCKETS = 1000;
+
 function isRateLimited(key: string): boolean {
   const now = Date.now();
+  if (requestBuckets.size >= MAX_RATE_BUCKETS) {
+    for (const [k, v] of requestBuckets) {
+      if (v.resetAt <= now) requestBuckets.delete(k);
+    }
+    if (requestBuckets.size >= MAX_RATE_BUCKETS) {
+      const oldest = requestBuckets.keys().next().value;
+      if (oldest) requestBuckets.delete(oldest);
+    }
+  }
   const entry = requestBuckets.get(key);
   if (!entry || entry.resetAt <= now) {
     requestBuckets.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
@@ -35,7 +46,9 @@ const requestSchema = z.object({
 
 export async function POST(request: Request) {
   const clientIp =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+    request.headers.get('x-real-ip')?.trim() ||
+    request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() ||
+    'local';
   if (isRateLimited(clientIp)) {
     return Response.json(
       { error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a minute.' } },

@@ -21,7 +21,7 @@ export async function createCourseAction(formData: FormData) {
   if (!parsed.success) return;
 
   const supabase = await createClient();
-  await supabase.from('courses').insert({
+  const { error } = await supabase.from('courses').insert({
     instructor_id: session.user.id,
     title: parsed.data.title,
     slug: parsed.data.slug,
@@ -31,6 +31,10 @@ export async function createCourseAction(formData: FormData) {
     color: parsed.data.color,
     status: 'draft',
   });
+  if (error) {
+    console.error('Create course failed:', error.code, error.message);
+    return;
+  }
 
   revalidatePath('/faculty');
 }
@@ -67,7 +71,7 @@ export async function createLessonAction(formData: FormData) {
     .map(p => p.trim())
     .filter(Boolean);
 
-  await supabase.from('lessons').insert({
+  const { error } = await supabase.from('lessons').insert({
     course_id: courseId.data,
     title: parsed.data.title,
     slug: parsed.data.slug,
@@ -77,6 +81,10 @@ export async function createLessonAction(formData: FormData) {
     exercise: parsed.data.exercise,
     is_preview: parsed.data.isPreview,
   });
+  if (error) {
+    console.error('Create lesson failed:', error.code, error.message);
+    return;
+  }
 
   revalidatePath('/faculty');
   revalidatePath(`/classroom/${courseId.data}`);
@@ -97,7 +105,11 @@ export async function submitCourseForReviewAction(formData: FormData) {
   if (session.role !== 'admin') {
     query = query.eq('instructor_id', session.user.id);
   }
-  await query;
+  const { error } = await query;
+  if (error) {
+    console.error('Submit course for review failed:', error.code, error.message);
+    return;
+  }
 
   revalidatePath('/faculty');
   revalidatePath('/admin');

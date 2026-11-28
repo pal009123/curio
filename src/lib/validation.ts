@@ -4,7 +4,15 @@ export function getSafeRedirectPath(raw: string | null | undefined, fallback = '
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\')) {
     return fallback;
   }
-  return raw;
+  try {
+    const parsed = new URL(raw, 'https://curio.local');
+    if (parsed.origin !== 'https://curio.local' || !parsed.pathname.startsWith('/')) {
+      return fallback;
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
 }
 
 export function resolvePostLoginPath(

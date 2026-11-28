@@ -19,12 +19,16 @@ export async function enrollInCourseAction(formData: FormData) {
     .maybeSingle();
   if (!course) return;
 
-  await supabase
+  const { error } = await supabase
     .from('enrollments')
     .upsert(
       { student_id: session.user.id, course_id: parsed.data },
       { onConflict: 'student_id,course_id', ignoreDuplicates: true },
     );
+  if (error) {
+    console.error('Course enrollment failed:', error.code, error.message);
+    return;
+  }
 
   revalidatePath('/classroom');
   revalidatePath(`/classroom/${parsed.data}`);
@@ -57,19 +61,21 @@ export async function toggleLessonProgressAction(formData: FormData) {
   ]);
   if (!enrollment || !lesson) return;
 
-  if (completed) {
-    await supabase
-      .from('lesson_progress')
-      .delete()
-      .eq('enrollment_id', enrollmentId.data)
-      .eq('lesson_id', lessonId.data);
-  } else {
-    await supabase
-      .from('lesson_progress')
-      .upsert(
-        { enrollment_id: enrollmentId.data, lesson_id: lessonId.data },
-        { onConflict: 'enrollment_id,lesson_id', ignoreDuplicates: true },
-      );
+  const { error } = completed
+    ? await supabase
+        .from('lesson_progress')
+        .delete()
+        .eq('enrollment_id', enrollmentId.data)
+        .eq('lesson_id', lessonId.data)
+    : await supabase
+        .from('lesson_progress')
+        .upsert(
+          { enrollment_id: enrollmentId.data, lesson_id: lessonId.data },
+          { onConflict: 'enrollment_id,lesson_id', ignoreDuplicates: true },
+        );
+  if (error) {
+    console.error('Lesson progress update failed:', error.code, error.message);
+    return;
   }
 
   revalidatePath('/classroom');

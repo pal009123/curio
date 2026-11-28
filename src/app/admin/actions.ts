@@ -41,7 +41,10 @@ export async function updateUserRoleAction(formData: FormData) {
     suspended: formData.get('suspended') === 'true',
   });
   if (!parsed.success) return;
-  if (parsed.data.userId === session.user.id && parsed.data.suspended) {
+  if (
+    parsed.data.userId === session.user.id &&
+    (parsed.data.suspended || parsed.data.role !== 'admin')
+  ) {
     return;
   }
 

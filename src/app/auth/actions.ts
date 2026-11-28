@@ -17,10 +17,15 @@ export type AuthFormState = {
 };
 
 async function getOrigin(): Promise<string> {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const configured =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    (process.env.VERCEL_ENV === 'production'
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+      : process.env.VERCEL_URL?.trim());
   if (configured) {
     try {
-      const url = new URL(configured);
+      const candidate = configured.includes('://') ? configured : `https://${configured}`;
+      const url = new URL(candidate);
       if (url.protocol === 'https:' || url.protocol === 'http:') {
         return url.origin;
       }
@@ -74,8 +79,7 @@ export async function loginAction(
     console.error('Login role lookup failed:', roleError.code, roleError.message);
     await supabase.auth.signOut();
     return {
-      error:
-        'Database tables are not ready yet. Run supabase/migrations/0001_initial_schema.sql in your Supabase SQL Editor.',
+      error: 'Sign-in is temporarily unavailable. Please try again later.',
     };
   }
 
@@ -129,11 +133,10 @@ export async function signupAction(
     }
     if (error.message?.toLowerCase().includes('database error')) {
       return {
-        error:
-          'Account setup failed in Supabase. Please run supabase/migrations/0001_initial_schema.sql in your Supabase SQL Editor first.',
+        error: 'Account setup could not be completed right now. Please try again later.',
       };
     }
-    return { error: error.message || 'Could not create account. Please verify your details and try again.' };
+    return { error: 'Could not create account. Please verify your details and try again.' };
   }
 
   if (data.session) {
@@ -151,7 +154,7 @@ export async function signupAction(
 
   return {
     error:
-      'Account created, but Supabase still requires email confirmation. Turn off "Confirm email" in Supabase Dashboard → Authentication → Providers → Email to allow instant login.',
+      'Account created. Please confirm your email address from the link sent to your inbox before signing in.',
   };
 }
 
