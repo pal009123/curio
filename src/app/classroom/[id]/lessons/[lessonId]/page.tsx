@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CourseHelper } from '@/components/course-helper';
+import { LessonQuiz } from '@/components/lesson-quiz';
 import { requireUser } from '@/lib/auth';
+import { getPublicQuizQuestions } from '@/lib/quizzes';
 import { createClient } from '@/lib/supabase/server';
 import { uuidSchema } from '@/lib/validation';
 import { toggleLessonProgressAction } from '@/app/classroom/actions';
@@ -87,6 +89,12 @@ export default async function ClassroomLessonPage({
             Preview mode — enroll in the course to save lesson completion.
           </p>
         )}
+        <LessonQuiz
+          courseId={course.id}
+          lessonId={lesson.id}
+          source="classroom"
+          questions={getPublicQuizQuestions(lesson.id)}
+        />
         <CourseHelper
           courseId={course.id}
           lessonId={lesson.id}
