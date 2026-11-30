@@ -110,7 +110,9 @@ export async function signupAction(
       return { error: 'Too many confirmation emails sent recently. Please wait a few minutes and try again.' };
     }
     if (error.code === 'user_already_exists' || error.code === 'email_exists') {
-      return { error: 'An account with this email already exists. Try signing in instead.' };
+      return {
+        error: 'Could not complete registration with this email. If you already have an account, try signing in.',
+      };
     }
     if (error.code === 'weak_password') {
       return { error: error.message };

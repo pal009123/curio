@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { courses as demoCourses } from '@/lib/courses';
 import { generateAssistantReply } from '@/lib/assistant';
 import { getSessionContext } from '@/lib/auth';
+import { resolveConfiguredOrigin } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
 import { uuidSchema } from '@/lib/validation';
 
@@ -53,6 +54,14 @@ export async function POST(request: Request) {
     return Response.json(
       { error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a minute.' } },
       { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  }
+
+  const contentLength = Number(request.headers.get('content-length') ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    return Response.json(
+      { error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request payload is too large.' } },
+      { status: 413 },
     );
   }
 
@@ -131,12 +140,10 @@ export async function POST(request: Request) {
     );
   }
   const originHeader = request.headers.get('origin');
-  const hostHeader =
-    request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
-    request.headers.get('host');
-  if (originHeader && hostHeader) {
+  const expectedOrigin = resolveConfiguredOrigin(new URL(request.url).origin);
+  if (originHeader) {
     try {
-      if (new URL(originHeader).host !== hostHeader) {
+      if (new URL(originHeader).origin !== expectedOrigin) {
         return Response.json(
           { error: { code: 'FORBIDDEN', message: 'Cross-origin classroom requests are not allowed.' } },
           { status: 403 },

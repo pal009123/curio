@@ -118,7 +118,8 @@ export async function sendCatalogWebhook({ url, secret, courses, eventId = rando
     if (!records.length || records.some(r => isPrivateIp(r.address))) {
       throw new Error('Webhook destination must resolve to a public IP address.');
     }
-    status = await postPinnedHttps(destination, records[0], headers, body, timeoutMs);
+    const pinned = records.find(r => r.family === 4) ?? records[0];
+    status = await postPinnedHttps(destination, pinned, headers, body, timeoutMs);
   } else {
     const response = await fetchImpl(destination, {
       method: 'POST',
