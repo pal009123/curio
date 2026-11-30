@@ -1,5 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 
 export function webhookSignature(secret: string, timestamp: string, id: string, body: string) {
@@ -60,32 +61,78 @@ function isPrivateIp(rawIp: string): boolean {
   );
 }
 
+function postPinnedHttps(
+  destination: URL,
+  pinned: { address: string; family: number },
+  headers: Record<string, string>,
+  body: string,
+  timeoutMs: number,
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(
+      {
+        hostname: destination.hostname,
+        port: 443,
+        path: `${destination.pathname}${destination.search}`,
+        method: 'POST',
+        servername: destination.hostname,
+        headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) },
+        signal: AbortSignal.timeout(timeoutMs),
+        lookup: (_host, opts, cb) => {
+          if (opts && typeof opts === 'object' && 'all' in opts && opts.all) {
+            cb(null, [{ address: pinned.address, family: pinned.family }]);
+          } else {
+            cb(null, pinned.address, pinned.family);
+          }
+        },
+      },
+      res => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
 export async function sendCatalogWebhook({ url, secret, courses, eventId = randomUUID(), fetchImpl = fetch, timeoutMs = 10_000 }: {
   url: string; secret: string; courses: unknown[]; eventId?: string;
   fetchImpl?: typeof fetch; timeoutMs?: number;
 }) {
   const destination = webhookDestination(url);
+  if (secret.length < 32) throw new Error('Webhook secret must contain at least 32 characters.');
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(eventId)) throw new Error('Invalid webhook event ID.');
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const body = JSON.stringify({ id: eventId, type: 'catalog.updated', data: { courses } });
+  const headers = {
+    'content-type': 'application/json',
+    'x-curio-id': eventId,
+    'x-curio-timestamp': timestamp,
+    'x-curio-signature': webhookSignature(secret, timestamp, eventId, body),
+  };
+
+  let status: number;
   if (fetchImpl === fetch) {
     const records = await lookup(destination.hostname, { all: true });
     if (!records.length || records.some(r => isPrivateIp(r.address))) {
       throw new Error('Webhook destination must resolve to a public IP address.');
     }
+    status = await postPinnedHttps(destination, records[0], headers, body, timeoutMs);
+  } else {
+    const response = await fetchImpl(destination, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers,
+      body,
+    });
+    await response.body?.cancel();
+    status = response.status;
   }
-  if (secret.length < 32) throw new Error('Webhook secret must contain at least 32 characters.');
-  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(eventId)) throw new Error('Invalid webhook event ID.');
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const body = JSON.stringify({ id: eventId, type: 'catalog.updated', data: { courses } });
-  const response = await fetchImpl(destination, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      'content-type': 'application/json',
-      'x-curio-id': eventId,
-      'x-curio-timestamp': timestamp,
-      'x-curio-signature': webhookSignature(secret, timestamp, eventId, body),
-    },
-    body,
-  });
-  await response.body?.cancel();
-  if (!response.ok) throw new Error(`Webhook delivery failed with HTTP ${response.status}.`);
-  return { eventId, status: response.status };
+
+  if (status < 200 || status >= 300) {
+    throw new Error(`Webhook delivery failed with HTTP ${status}.`);
+  }
+  return { eventId, status };
 }

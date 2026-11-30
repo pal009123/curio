@@ -1,6 +1,6 @@
 # Release checklist
 
-Status: local implementation checks have passed where recorded below. Supabase integration and deployment checks remain pending. Mark complete only with recorded evidence, date, and environment. Never record secrets here.
+Status: live on Vercel (`https://curio-omega-one.vercel.app`) with Supabase Auth/PostgreSQL, per-request nonce CSP, admin-only webhook trigger, and `tests/security.test.ts` regression suite. Mark items complete only with recorded evidence. Never record secrets here.
 
 ## Scope and configuration
 

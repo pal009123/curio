@@ -3,7 +3,7 @@
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireUser } from '@/lib/auth';
+import { requireRole, requireUser } from '@/lib/auth';
 import { courses } from '@/lib/courses';
 import { getSupabaseConfig } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
@@ -142,7 +142,7 @@ export async function sendTestWebhookAction(
   _prev: ProfileFormState,
   formData: FormData,
 ): Promise<ProfileFormState> {
-  const session = await requireUser('/profile');
+  const session = await requireRole(['admin'], '/profile');
   if (isWebhookRateLimited(session.user.id)) {
     return { error: 'Too many webhook requests. Wait a minute before trying again.' };
   }

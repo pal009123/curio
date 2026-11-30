@@ -8,12 +8,35 @@ import {
 
 const protectedPrefixes = ['/classroom', '/faculty', '/admin', '/profile'];
 
+function buildCsp(nonce: string): string {
+  const isDev = process.env.NODE_ENV === 'development';
+  return [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "img-src 'self' data: blob:",
+    "style-src 'self' 'unsafe-inline'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
+    `connect-src 'self' https://*.supabase.co${isDev ? ' ws: wss:' : ''}`,
+  ].join('; ');
+}
+
 export async function proxy(request: NextRequest) {
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  const csp = buildCsp(nonce);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+
   if (!isSupabaseConfigured() || request.nextUrl.pathname.startsWith('/auth/callback')) {
-    return NextResponse.next({ request });
+    const res = NextResponse.next({ request: { headers: requestHeaders } });
+    res.headers.set('Content-Security-Policy', csp);
+    return res;
   }
 
-  let response = NextResponse.next({ request });
+  let response = NextResponse.next({ request: { headers: requestHeaders } });
   const { url, key } = getSupabaseConfig();
 
   const supabase = createServerClient(url, key, {
@@ -25,7 +48,7 @@ export async function proxy(request: NextRequest) {
       },
       setAll(cookiesToSet, headers) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        response = NextResponse.next({ request: { headers: requestHeaders } });
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options),
         );
@@ -55,9 +78,12 @@ export async function proxy(request: NextRequest) {
       loginUrl.searchParams.set('next', pathname);
       loginUrl.searchParams.set('error', 'auth_required');
     }
-    return NextResponse.redirect(loginUrl);
+    const redirectRes = NextResponse.redirect(loginUrl);
+    redirectRes.headers.set('Content-Security-Policy', csp);
+    return redirectRes;
   }
 
+  response.headers.set('Content-Security-Policy', csp);
   return response;
 }
 

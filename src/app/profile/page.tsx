@@ -127,9 +127,11 @@ export default async function ProfilePage() {
         </section>
       </div>
 
-      <div className="workspace-block">
-        <WebhookForm />
-      </div>
+      {session.role === 'admin' && (
+        <div className="workspace-block">
+          <WebhookForm />
+        </div>
+      )}
 
       <div className="workspace-block">
         <DeleteAccountForm />
